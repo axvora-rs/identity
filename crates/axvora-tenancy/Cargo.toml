@@ -1,0 +1,18 @@
+[package]
+name = "axvora-tenancy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+documentation = "https://docs.rs/axvora-tenancy"
+repository = "https://github.com/axvora-rs/identity"
+description = "Tenant identifiers, resolution, and isolation guards for AXVORA."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

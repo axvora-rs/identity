@@ -1,0 +1,18 @@
+[package]
+name = "axvora-authz"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+documentation = "https://docs.rs/axvora-authz"
+repository = "https://github.com/axvora-rs/identity"
+description = "Deny-by-default RBAC and ABAC authorization decisions for AXVORA."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
