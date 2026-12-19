@@ -1,0 +1,59 @@
+name: Identity provider conformance
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: provider-conformance-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  conformance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install 1.94.0 --profile minimal
+      - name: Start disposable LDAP and OIDC providers
+        shell: bash
+        env:
+          LDAP_PASSWORD: axvora-ci-ldap-${{ github.run_id }}-${{ github.run_attempt }}
+          OIDC_PASSWORD: axvora-ci-oidc-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          ldap="axvora-ldap-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          oidc="axvora-oidc-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker run --detach --rm --name "$ldap" --publish 127.0.0.1::389 \
+            --env 'LDAP_ORGANISATION=AXVORA Test' --env LDAP_DOMAIN=example.test \
+            --env "LDAP_ADMIN_PASSWORD=$LDAP_PASSWORD" \
+            osixia/openldap@sha256:18742e9c449c9c1afe129d3f2f3ee15fb34cc43e5f940a20f3399728f41d7c28 >/dev/null
+          docker run --detach --rm --name "$oidc" --publish 127.0.0.1::8080 \
+            --env KC_BOOTSTRAP_ADMIN_USERNAME=axvora-admin \
+            --env "KC_BOOTSTRAP_ADMIN_PASSWORD=$OIDC_PASSWORD" \
+            quay.io/keycloak/keycloak@sha256:be6a86215213145bfb4fb3e2b3ab982a806d00262655abdcf3ffa6a38d241c7c start-dev >/dev/null
+          ldap_port=$(docker port "$ldap" 389/tcp)
+          oidc_port=$(docker port "$oidc" 8080/tcp)
+          {
+            echo "AXVORA_CI_LDAP_CONTAINER=$(docker inspect --format '{{.Id}}' "$ldap")"
+            echo "AXVORA_CI_LDAP_PORT=${ldap_port##*:}"
+            echo "AXVORA_CI_OIDC_PORT=${oidc_port##*:}"
+          } >> "$GITHUB_ENV"
+      - name: Test disposable LDAP and OIDC providers
+        env:
+          AXVORA_CI_LDAP_PASSWORD: axvora-ci-ldap-${{ github.run_id }}-${{ github.run_attempt }}
+          AXVORA_CI_OIDC_PASSWORD: axvora-ci-oidc-${{ github.run_id }}-${{ github.run_attempt }}
+        run: python3 .github/provider-ci/provider_conformance.py --repo .
+      - name: Remove disposable providers
+        if: always()
+        run: |
+          docker rm -f "axvora-ldap-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >/dev/null 2>&1 || true
+          docker rm -f "axvora-oidc-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >/dev/null 2>&1 || true
