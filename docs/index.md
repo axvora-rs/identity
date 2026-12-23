@@ -100,7 +100,8 @@ Unreleased; links point at the current default branch.
   OIDC, SPIRE); they require disposable external services.
 - The ecosystem documentation validator, `tools/docs-check/check_docs.py`, run
   from the coordinator checkout. It checks index presence, empty files,
-  relative links, and index reachability; it does not check anchors.
+  relative links, Markdown heading anchors, and index reachability; HTML
+  `id`/`name` anchors are not validated.
 
 ## Known gaps
 
@@ -114,4 +115,4 @@ Unreleased; links point at the current default branch.
 
 ## Release
 
-- [Version policy](version-policy.md) - declared release line and pinning guidance; ecosystem version sources are under reconciliation.
+- [Version policy](version-policy.md) - authoritative release line (`0.2.1`, maintainer decision 2026-12-23) and pinning guidance.
