@@ -51,7 +51,7 @@ jobs:
         env:
           AXVORA_CI_LDAP_PASSWORD: axvora-ci-ldap-${{ github.run_id }}-${{ github.run_attempt }}
           AXVORA_CI_OIDC_PASSWORD: axvora-ci-oidc-${{ github.run_id }}-${{ github.run_attempt }}
-        run: python3 .github/provider-ci/provider_conformance.py --repo .
+        run: cargo run --locked --manifest-path tools/axvora-provider-ci/Cargo.toml -- --repo .
       - name: Remove disposable providers
         if: always()
         run: |
