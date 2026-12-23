@@ -8,6 +8,11 @@ use std::collections::BTreeMap;
 
 use super::{TenancyError, TenantContext, TenantId};
 
+/// A tenant cache cannot be created with zero capacity.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+#[error("tenant cache capacity must be greater than zero")]
+pub struct InvalidCacheCapacity;
+
 #[derive(Clone, Debug)]
 struct Entry<V> {
     value: V,
@@ -24,9 +29,9 @@ pub struct TenantCache<K, V> {
 
 impl<K: Ord + Clone, V: Clone> TenantCache<K, V> {
     /// Creates a cache with a non-zero capacity.
-    pub fn new(capacity: usize) -> Result<Self, TenancyError> {
+    pub fn new(capacity: usize) -> Result<Self, InvalidCacheCapacity> {
         if capacity == 0 {
-            return Err(TenancyError::InvalidCacheCapacity);
+            return Err(InvalidCacheCapacity);
         }
         Ok(Self {
             capacity,
@@ -122,7 +127,7 @@ mod tests {
     }
 
     #[test]
-    fn identical_keys_are_isolated_between_tenants() -> Result<(), TenancyError> {
+    fn identical_keys_are_isolated_between_tenants() -> Result<(), Box<dyn std::error::Error>> {
         let mut cache = TenantCache::new(8)?;
         let acme = context("acme")?;
         let globex = context("globex")?;
@@ -135,7 +140,8 @@ mod tests {
     }
 
     #[test]
-    fn capacity_is_hard_and_evicts_the_least_recently_used_entry() -> Result<(), TenancyError> {
+    fn capacity_is_hard_and_evicts_the_least_recently_used_entry()
+    -> Result<(), Box<dyn std::error::Error>> {
         let mut cache = TenantCache::new(2)?;
         let acme = context("acme")?;
         cache.insert(&acme, "a", 1);
@@ -150,7 +156,7 @@ mod tests {
     }
 
     #[test]
-    fn clearing_one_tenant_preserves_the_others() -> Result<(), TenancyError> {
+    fn clearing_one_tenant_preserves_the_others() -> Result<(), Box<dyn std::error::Error>> {
         let mut cache = TenantCache::new(8)?;
         let acme = context("acme")?;
         let globex = context("globex")?;
@@ -167,7 +173,7 @@ mod tests {
     fn zero_capacity_is_rejected() {
         assert_eq!(
             TenantCache::<String, String>::new(0).err(),
-            Some(TenancyError::InvalidCacheCapacity)
+            Some(InvalidCacheCapacity)
         );
     }
 

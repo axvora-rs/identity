@@ -232,8 +232,6 @@ pub enum TenancyError {
     MissingTenant,
     #[error("record belongs to a different tenant")]
     CrossTenant { active: TenantId, record: TenantId },
-    #[error("tenant cache capacity must be greater than zero")]
-    InvalidCacheCapacity,
 }
 
 impl std::fmt::Debug for TenancyError {
