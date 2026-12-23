@@ -8,6 +8,7 @@
 mod error;
 mod model;
 mod policy;
+mod privileged;
 
 pub use error::AuthorizationError;
 pub use model::{AuthorizationRequest, Decision, Outcome, Permission, Resource, Subject};
@@ -15,7 +16,17 @@ pub use policy::{
     AbacPolicy, AbacRule, AttributeRule, Authorizer, PolicyChain, RbacPolicy, Role,
     ensure_same_tenant,
 };
+pub use privileged::{
+    APPROVAL_ACTION, Approval, DutyConflict, GENESIS_HASH, MAX_JUSTIFICATION_CHARS,
+    PrivilegedActionOutcome, PrivilegedActionRequest, PrivilegedActionWorkflow, PrivilegedAudit,
+    PrivilegedAuditEntry, PrivilegedAuditError, PrivilegedAuditLog, PrivilegedAuditRecord,
+    SeparationOfDuties,
+};
 
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "privileged_tests.rs"]
+mod privileged_tests;

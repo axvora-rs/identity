@@ -300,3 +300,27 @@ fn rbac_denies_are_tenant_scoped_and_standalone_abstain_maps_to_deny() {
     // Composition sees the abstention, not a veto.
     assert_eq!(policy.evaluate(&request()).decision, Decision::Abstain);
 }
+
+#[test]
+#[ignore = "informational timing: run explicitly with --ignored --nocapture"]
+fn rbac_authorization_latency() {
+    let mut policy = RbacPolicy::new();
+    policy.add_role(Role::new("reader").grant(permission("orders:read")));
+    let subject = Subject::new("alice")
+        .with_role("reader")
+        .with_tenant("acme");
+    let request =
+        AuthorizationRequest::new(subject, "read", Resource::new("orders").with_tenant("acme"));
+    let iterations = 100_000u32;
+    let start = std::time::Instant::now();
+    for _ in 0..iterations {
+        if !policy.authorize(&request).decision.is_allowed() {
+            panic!("benchmark authorization failed");
+        }
+    }
+    let elapsed = start.elapsed();
+    println!(
+        "rbac authorization: {elapsed:?} for {iterations} ({:?}/op)",
+        elapsed / iterations
+    );
+}
