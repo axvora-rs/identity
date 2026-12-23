@@ -15,19 +15,36 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use thiserror::Error;
 
+mod agent;
 #[cfg(feature = "oidc-http")]
 pub mod http;
+mod identity;
 #[cfg(feature = "jwt")]
 mod jwt;
 #[cfg(feature = "jwt")]
 pub mod keycloak;
 #[cfg(feature = "ldap")]
 pub mod ldap;
+#[cfg(feature = "mfa")]
+pub mod mfa;
 pub mod oauth2;
 #[cfg(feature = "jwt")]
 pub mod oidc;
+pub mod oidc_login;
+#[cfg(feature = "passkeys")]
+pub mod passkey;
+mod plugin;
+#[cfg(feature = "spiffe")]
+mod workload;
+#[cfg(feature = "spiffe-mtls")]
+pub mod workload_mtls;
+pub use agent::{
+    AGENT_SESSION_ATTRIBUTE, AGENT_UNTRUSTED_ATTRIBUTE, AgentContext, AgentId, AgentTokenVerifier,
+    BoundAgentIdentity,
+};
 #[cfg(feature = "oidc-http")]
-pub use http::OidcHttpClient;
+pub use http::{HttpTokenTransport, OidcHttpClient};
+pub use identity::{PrincipalKind, SpiffeId, WorkloadTokenVerifier};
 #[cfg(feature = "jwt")]
 pub use jwt::{Audience, JwtClaims, JwtVerifier};
 #[cfg(feature = "jwt")]
@@ -37,6 +54,13 @@ pub use ldap::{LdapAttributeMap, LdapAuthenticator, LdapConfig};
 pub use oauth2::{AuthorizationRequest, OAuth2Client, TokenSet, TokenTransport};
 #[cfg(feature = "jwt")]
 pub use oidc::{JwkSet, JwksSource, OidcDiscovery, OidcVerifier, StaticJwks};
+pub use oidc_login::{LoginCompletion, OidcLogin};
+pub use plugin::{
+    MANIFEST_DIGEST_ATTRIBUTE, ManifestDigest, PluginId, PluginIdentity, PluginTokenVerifier,
+    UNTRUSTED_ATTRIBUTE,
+};
+#[cfg(feature = "spiffe")]
+pub use workload::{WorkloadError, WorkloadIdentity};
 
 /// How a principal was authenticated.
 #[derive(Clone, Eq, PartialEq, Serialize, Deserialize)]
@@ -65,13 +89,15 @@ impl fmt::Debug for AuthenticationMethod {
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Principal {
     pub subject: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tenant: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub roles: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub attributes: BTreeMap<String, Value>,
     pub method: AuthenticationMethod,
+    #[serde(default)]
+    pub kind: PrincipalKind,
 }
 
 impl fmt::Debug for Principal {
@@ -83,6 +109,7 @@ impl fmt::Debug for Principal {
             .field("role_count", &self.roles.len())
             .field("attribute_count", &self.attributes.len())
             .field("method", &self.method)
+            .field("kind", &self.kind)
             .finish()
     }
 }
@@ -95,6 +122,7 @@ impl Principal {
             roles: BTreeSet::new(),
             attributes: BTreeMap::new(),
             method,
+            kind: PrincipalKind::User,
         }
     }
 
@@ -105,6 +133,7 @@ impl Principal {
             roles: BTreeSet::new(),
             attributes: BTreeMap::new(),
             method: AuthenticationMethod::Anonymous,
+            kind: PrincipalKind::User,
         }
     }
 
@@ -176,6 +205,12 @@ pub trait TokenVerifier: Send + Sync {
     fn verify(&self, token: &str) -> Result<Principal, AuthError>;
 }
 
+impl<T: TokenVerifier + ?Sized> TokenVerifier for std::sync::Arc<T> {
+    fn verify(&self, token: &str) -> Result<Principal, AuthError> {
+        (**self).verify(token)
+    }
+}
+
 /// Authentication failures. Callers must not expose the specific variant to
 /// untrusted clients; map every variant to the same challenge response.
 #[derive(Clone, Debug, Error)]
@@ -186,6 +221,8 @@ pub enum AuthError {
     MalformedCredentials,
     #[error("credentials are invalid or expired")]
     InvalidCredentials,
+    #[error("identity document is invalid")]
+    InvalidIdentity,
     #[error("the credential is not active")]
     InactiveCredential,
     #[error("authentication is not configured")]

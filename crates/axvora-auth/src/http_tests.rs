@@ -498,3 +498,71 @@ async fn fetch_jwks_rejects_oversized_chunked_body_before_completion() {
     assert!(matches!(err, AuthError::ProviderMetadata(message) if message.contains("too large")));
     assert!(server.await.expect("server task"));
 }
+
+#[tokio::test]
+async fn token_transport_posts_a_form_to_loopback() {
+    use crate::oauth2::TokenTransport;
+
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind loopback listener");
+    let port = listener.local_addr().expect("local addr").port();
+    let token_url = format!("http://127.0.0.1:{port}/token");
+    let server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.expect("accept token connection");
+        let (read_half, mut writer) = stream.into_split();
+        let mut reader = BufReader::new(read_half);
+        let request = read_http_request(&mut reader).await;
+        assert!(request.starts_with("POST /token"));
+        assert!(
+            request
+                .to_ascii_lowercase()
+                .contains("content-type: application/x-www-form-urlencoded")
+        );
+        write_response(
+            &mut writer,
+            200,
+            r#"{"access_token":"access","token_type":"Bearer","id_token":"id"}"#,
+        )
+        .await;
+    });
+
+    let transport = HttpTokenTransport::new()
+        .expect("transport")
+        .with_insecure_loopback();
+    let (status, body) = transport
+        .post_form(&token_url, "grant_type=authorization_code&code=abc", 4096)
+        .await
+        .expect("token exchange");
+    assert_eq!(status, 200);
+    assert!(body.contains("access_token"));
+    server.await.expect("server task");
+}
+
+#[tokio::test]
+async fn token_transport_rejects_an_oversized_response() {
+    use crate::oauth2::TokenTransport;
+
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind loopback listener");
+    let port = listener.local_addr().expect("local addr").port();
+    let token_url = format!("http://127.0.0.1:{port}/token");
+    let server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.expect("accept token connection");
+        let (read_half, mut writer) = stream.into_split();
+        let mut reader = BufReader::new(read_half);
+        let _request = read_http_request(&mut reader).await;
+        write_response(&mut writer, 200, &"x".repeat(512)).await;
+    });
+
+    let transport = HttpTokenTransport::new()
+        .expect("transport")
+        .with_insecure_loopback();
+    let error = transport
+        .post_form(&token_url, "grant_type=authorization_code&code=abc", 64)
+        .await
+        .expect_err("oversized response must fail");
+    assert!(matches!(error, AuthError::ProviderMetadata(_)));
+    server.await.expect("server task");
+}

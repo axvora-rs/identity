@@ -267,3 +267,26 @@ mod jwt_tests {
         ));
     }
 }
+
+#[test]
+#[ignore = "informational timing: run explicitly with --ignored --nocapture"]
+fn api_key_authentication_latency() {
+    const KEY: &str = "0123456789abcdef0123456789abcdef";
+    let mut authenticator = ApiKeyAuthenticator::new();
+    let principal = Principal::authenticated("service", AuthenticationMethod::ApiKey);
+    if authenticator.insert(KEY, principal).is_err() {
+        panic!("register benchmark key");
+    }
+    let iterations = 100_000u32;
+    let start = std::time::Instant::now();
+    for _ in 0..iterations {
+        if authenticator.authenticate(KEY).is_err() {
+            panic!("benchmark authentication failed");
+        }
+    }
+    let elapsed = start.elapsed();
+    println!(
+        "api-key authentication: {elapsed:?} for {iterations} ({:?}/op)",
+        elapsed / iterations
+    );
+}

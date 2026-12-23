@@ -196,26 +196,7 @@ impl OAuth2Client {
     }
 
     fn validate_endpoint(&self, value: &str) -> Result<(), AuthError> {
-        if value.is_empty()
-            || value.contains('#')
-            || value.chars().any(|c| c.is_control() || c.is_whitespace())
-        {
-            return Err(AuthError::NotConfigured);
-        }
-        let (scheme, rest) = value.split_once("://").ok_or(AuthError::NotConfigured)?;
-        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-        // Endpoints never carry embedded credentials, and an empty authority is
-        // not a valid URL.
-        if authority.is_empty() || authority.contains('@') {
-            return Err(AuthError::NotConfigured);
-        }
-        let host = endpoint_host(authority).ok_or(AuthError::NotConfigured)?;
-        let loopback = matches!(host, "127.0.0.1" | "::1" | "localhost");
-        match scheme {
-            "https" => Ok(()),
-            "http" if loopback && self.allow_insecure_loopback => Ok(()),
-            _ => Err(AuthError::NotConfigured),
-        }
+        validate_endpoint(value, self.allow_insecure_loopback)
     }
 
     /// Generates fresh state, nonce, and PKCE values and builds the
@@ -328,7 +309,48 @@ impl OAuth2Client {
     }
 }
 
+#[async_trait]
+impl<T: TokenTransport + ?Sized> TokenTransport for std::sync::Arc<T> {
+    async fn post_form(
+        &self,
+        url: &str,
+        body: &str,
+        max_response_bytes: usize,
+    ) -> Result<(u16, String), AuthError> {
+        (**self).post_form(url, body, max_response_bytes).await
+    }
+}
+
 mod encoding;
+
+/// Validates an OAuth2/OIDC endpoint URL.
+///
+/// HTTPS is required except for loopback HTTP when explicitly allowed.
+pub(crate) fn validate_endpoint(
+    value: &str,
+    allow_insecure_loopback: bool,
+) -> Result<(), AuthError> {
+    if value.is_empty()
+        || value.contains('#')
+        || value.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(AuthError::NotConfigured);
+    }
+    let (scheme, rest) = value.split_once("://").ok_or(AuthError::NotConfigured)?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    // Endpoints never carry embedded credentials, and an empty authority is
+    // not a valid URL.
+    if authority.is_empty() || authority.contains('@') {
+        return Err(AuthError::NotConfigured);
+    }
+    let host = endpoint_host(authority).ok_or(AuthError::NotConfigured)?;
+    let loopback = matches!(host, "127.0.0.1" | "::1" | "localhost");
+    match scheme {
+        "https" => Ok(()),
+        "http" if loopback && allow_insecure_loopback => Ok(()),
+        _ => Err(AuthError::NotConfigured),
+    }
+}
 
 #[cfg(test)]
 pub(crate) use encoding::decode_form;

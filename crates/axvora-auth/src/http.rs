@@ -278,6 +278,65 @@ async fn read_bounded_body(
     Ok(body)
 }
 
+/// Production HTTP transport for OAuth2 token-endpoint form posts.
+///
+/// Responses are bounded before allocation and plain HTTP is refused outside
+/// explicit loopback test opt-in.
+#[derive(Clone, Debug)]
+pub struct HttpTokenTransport {
+    client: Client,
+    allow_insecure_loopback: bool,
+}
+
+impl HttpTokenTransport {
+    pub fn new() -> Result<Self, AuthError> {
+        Ok(Self {
+            client: build_client(DEFAULT_HTTP_TIMEOUT)?,
+            allow_insecure_loopback: false,
+        })
+    }
+
+    /// Allows plain HTTP for loopback endpoints. Only intended for tests.
+    pub fn with_insecure_loopback(mut self) -> Self {
+        self.allow_insecure_loopback = true;
+        self
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::oauth2::TokenTransport for HttpTokenTransport {
+    async fn post_form(
+        &self,
+        url: &str,
+        body: &str,
+        max_response_bytes: usize,
+    ) -> Result<(u16, String), AuthError> {
+        crate::oauth2::validate_endpoint(url, self.allow_insecure_loopback)?;
+        let response = self
+            .client
+            .post(url)
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
+            .body(body.to_owned())
+            .send()
+            .await
+            .map_err(|source| AuthError::provider_failure(source, "token request"))?;
+        let status = response.status().as_u16();
+        let body = read_bounded_body(
+            response,
+            max_response_bytes,
+            "token endpoint response exceeded the size limit",
+        )
+        .await?;
+        let body = String::from_utf8(body).map_err(|_| {
+            AuthError::ProviderMetadata("token endpoint returned non-UTF-8".to_owned())
+        })?;
+        Ok((status, body))
+    }
+}
+
 #[cfg(test)]
 #[path = "http_tests.rs"]
 mod tests;
