@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+mod cache;
+pub use cache::*;
+
 /// A validated tenant identifier.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -229,6 +232,8 @@ pub enum TenancyError {
     MissingTenant,
     #[error("record belongs to a different tenant")]
     CrossTenant { active: TenantId, record: TenantId },
+    #[error("tenant cache capacity must be greater than zero")]
+    InvalidCacheCapacity,
 }
 
 impl std::fmt::Debug for TenancyError {
