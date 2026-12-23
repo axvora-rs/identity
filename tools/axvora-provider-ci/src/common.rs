@@ -142,12 +142,11 @@ pub fn test_command(args: &Args, package: &str, feature: &str, target: &str) -> 
     if let Some(config) = &args.cargo_config {
         command.arg("--config").arg(config);
     }
-    // Use --offline (not --locked): under the coordinator patch tables,
-    // `cargo +MSRV --locked` rewrites the lockfile even when registry pins are
-    // unchanged. CI still builds this driver with `cargo run --locked`.
+    // Avoid `--locked` under coordinator path patches (lock source IDs rewrite).
+    // Avoid `--offline` here: feature-gated conformance deps are not guaranteed
+    // to be in the cargo cache after building only this driver.
     command.args([
         "test",
-        "--offline",
         "-p",
         package,
         "--features",
