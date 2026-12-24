@@ -52,7 +52,7 @@ impl Subject {
     }
 
     pub fn with_tenant(mut self, tenant: impl Into<String>) -> Self {
-        self.tenant = Some(tenant.into());
+        self.tenant = Some(tenant.into()).filter(|tenant| !tenant.trim().is_empty());
         self
     }
 
@@ -105,7 +105,7 @@ impl Resource {
     }
 
     pub fn with_tenant(mut self, tenant: impl Into<String>) -> Self {
-        self.tenant = Some(tenant.into());
+        self.tenant = Some(tenant.into()).filter(|tenant| !tenant.trim().is_empty());
         self
     }
 

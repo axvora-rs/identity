@@ -74,42 +74,8 @@ impl SpiffeId {
             Some((domain, path)) => (domain, path, true),
             None => (rest, "", false),
         };
-        if trust_domain.is_empty() || trust_domain.len() > Self::MAX_TRUST_DOMAIN_BYTES {
-            return Err(AuthError::InvalidIdentity);
-        }
-        if !trust_domain.split('.').all(|label| {
-            !label.is_empty()
-                && label.len() <= 63
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label.bytes().all(|byte| {
-                    byte.is_ascii_lowercase()
-                        || byte.is_ascii_digit()
-                        || byte == b'-'
-                        || byte == b'_'
-                })
-        }) {
-            return Err(AuthError::InvalidIdentity);
-        }
-        if path.contains(['?', '#']) || path.chars().any(char::is_control) {
-            return Err(AuthError::InvalidIdentity);
-        }
-        if path.is_empty() {
-            if had_separator {
-                return Err(AuthError::InvalidIdentity);
-            }
-        } else {
-            for segment in path.split('/') {
-                if segment.is_empty() || segment == "." || segment == ".." {
-                    return Err(AuthError::InvalidIdentity);
-                }
-                if !segment.bytes().all(|byte| {
-                    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~')
-                }) {
-                    return Err(AuthError::InvalidIdentity);
-                }
-            }
-        }
+        validate_trust_domain(trust_domain)?;
+        validate_spiffe_path(path, had_separator)?;
         Ok(Self {
             trust_domain: trust_domain.to_owned(),
             path: path.to_owned(),
@@ -123,6 +89,48 @@ impl SpiffeId {
     pub fn path(&self) -> &str {
         &self.path
     }
+}
+
+fn validate_trust_domain(trust_domain: &str) -> Result<(), AuthError> {
+    if trust_domain.is_empty() || trust_domain.len() > SpiffeId::MAX_TRUST_DOMAIN_BYTES {
+        return Err(AuthError::InvalidIdentity);
+    }
+    if !trust_domain.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_'
+            })
+    }) {
+        return Err(AuthError::InvalidIdentity);
+    }
+    Ok(())
+}
+
+fn validate_spiffe_path(path: &str, had_separator: bool) -> Result<(), AuthError> {
+    if path.contains(['?', '#']) || path.chars().any(char::is_control) {
+        return Err(AuthError::InvalidIdentity);
+    }
+    if path.is_empty() {
+        if had_separator {
+            return Err(AuthError::InvalidIdentity);
+        }
+        return Ok(());
+    }
+    for segment in path.split('/') {
+        if segment.is_empty() || segment == "." || segment == ".." {
+            return Err(AuthError::InvalidIdentity);
+        }
+        if !segment
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~'))
+        {
+            return Err(AuthError::InvalidIdentity);
+        }
+    }
+    Ok(())
 }
 
 impl fmt::Display for SpiffeId {

@@ -166,6 +166,12 @@ fn same_tenant_guard_rejects_mismatches() {
     assert!(ensure_same_tenant(Some("a"), None).is_err());
     assert!(ensure_same_tenant(None, Some("a")).is_err());
     assert!(ensure_same_tenant(None, None).is_ok());
+    // Blank tenants are missing scopes, not a matching "" sentinel.
+    assert!(ensure_same_tenant(Some(""), Some("")).is_ok());
+    assert!(ensure_same_tenant(Some("   "), None).is_ok());
+    assert!(ensure_same_tenant(Some(""), Some("acme")).is_err());
+    assert!(Subject::new("alice").with_tenant("").tenant.is_none());
+    assert!(Resource::new("orders").with_tenant("  ").tenant.is_none());
 }
 
 #[test]

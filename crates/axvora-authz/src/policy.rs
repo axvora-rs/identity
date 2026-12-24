@@ -367,15 +367,24 @@ impl Authorizer for PolicyChain {
     }
 }
 
+/// Treats blank/whitespace tenants as missing so `""` is never a real scope.
+fn normalize_tenant(tenant: Option<&str>) -> Option<&str> {
+    tenant.map(str::trim).filter(|value| !value.is_empty())
+}
+
 fn tenants_compatible(subject: &Subject, resource: &Resource) -> bool {
-    subject.tenant == resource.tenant
+    normalize_tenant(subject.tenant.as_deref()) == normalize_tenant(resource.tenant.as_deref())
 }
 
 /// Ensures two records belong to the same tenant before any data is returned.
+///
+/// Blank or whitespace-only tenants are treated as missing (`None`).
 pub fn ensure_same_tenant(
     left: Option<&str>,
     right: Option<&str>,
 ) -> Result<(), AuthorizationError> {
+    let left = normalize_tenant(left);
+    let right = normalize_tenant(right);
     if left == right {
         return Ok(());
     }
